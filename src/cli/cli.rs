@@ -359,9 +359,11 @@ pub fn build_cli() -> Command {
         .subcommand(
             Command::new("set")
                 .about("Set a color property to a specific value")
-                .long_about("Set the given property to a specific value\n\
+                .long_about("Set the given property to a specific value\n\n\
+                The 'lightness' property sets CIELAB lightness on a scale from 0 to 100. \
+                Chroma is reduced when needed to fit the sRGB gamut.\n\n\
                 Example:\n  \
-                  pastel random | pastel set luminance 0.9")
+                  pastel set lightness 70 orange")
                 .arg(
                     Arg::new("property")
                         .help("The property that should be changed")
