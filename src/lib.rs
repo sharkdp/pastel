@@ -612,6 +612,43 @@ impl Color {
         self.lighten(-f)
     }
 
+    /// Set CIELAB lightness, clamping the value to the range from 0 to 100.
+    /// Reduce chroma at the same hue as needed to fit the sRGB gamut.
+    pub fn with_lab_lightness(&self, lightness: Scalar) -> Color {
+        let lightness = clamp(0.0, 100.0, lightness);
+        if lightness == 0.0 || lightness == 100.0 {
+            return Self::from_hsla(0.0, 0.0, lightness / 100.0, self.alpha);
+        }
+
+        let lab = self.to_lab();
+        let rgb_at_chroma = |fraction| {
+            Lab {
+                l: lightness,
+                a: lab.a * fraction,
+                b: lab.b * fraction,
+                alpha: lab.alpha,
+            }
+            .to_xyz()
+            .to_unclamped_rgba()
+        };
+        let rgb = rgb_at_chroma(1.0);
+        if rgb.is_in_srgb_gamut() {
+            return Self::from(&rgb);
+        }
+
+        // Search between neutral gray and the requested chroma at fixed lightness and hue.
+        let (mut lower, mut upper) = (0.0, 1.0);
+        for _ in 0..16 {
+            let mid = (lower + upper) / 2.0;
+            if rgb_at_chroma(mid).is_in_srgb_gamut() {
+                lower = mid;
+            } else {
+                upper = mid;
+            }
+        }
+        Self::from(&rgb_at_chroma(lower))
+    }
+
     /// Increase the saturation of a color by adding a certain amount (number between -1.0 and 1.0)
     /// to the saturation channel. If the number is negative, the color is desaturated.
     pub fn saturate(&self, f: Scalar) -> Color {
@@ -902,8 +939,8 @@ impl From<&RGBA<f64>> for Color {
     }
 }
 
-impl From<&XYZ> for Color {
-    fn from(color: &XYZ) -> Self {
+impl XYZ {
+    fn to_unclamped_rgba(&self) -> RGBA<f64> {
         #![allow(clippy::many_single_char_names)]
         let f = |c| {
             if c <= 0.003_130_8 {
@@ -913,16 +950,22 @@ impl From<&XYZ> for Color {
             }
         };
 
-        let r = f(3.2406 * color.x - 1.5372 * color.y - 0.4986 * color.z);
-        let g = f(-0.9689 * color.x + 1.8758 * color.y + 0.0415 * color.z);
-        let b = f(0.0557 * color.x - 0.2040 * color.y + 1.0570 * color.z);
+        let r = f(3.2406 * self.x - 1.5372 * self.y - 0.4986 * self.z);
+        let g = f(-0.9689 * self.x + 1.8758 * self.y + 0.0415 * self.z);
+        let b = f(0.0557 * self.x - 0.2040 * self.y + 1.0570 * self.z);
 
-        Self::from(&RGBA::<f64> {
+        RGBA {
             r,
             g,
             b,
-            alpha: color.alpha,
-        })
+            alpha: self.alpha,
+        }
+    }
+}
+
+impl From<&XYZ> for Color {
+    fn from(color: &XYZ) -> Self {
+        Self::from(&color.to_unclamped_rgba())
     }
 }
 
@@ -941,8 +984,8 @@ impl From<&LMS> for Color {
     }
 }
 
-impl From<&Lab> for Color {
-    fn from(color: &Lab) -> Self {
+impl Lab {
+    fn to_xyz(&self) -> XYZ {
         #![allow(clippy::many_single_char_names)]
         const DELTA: Scalar = 6.0 / 29.0;
 
@@ -954,17 +997,23 @@ impl From<&Lab> for Color {
             }
         };
 
-        let l_ = (color.l + 16.0) / 116.0;
-        let x = D65_XN * finv(l_ + color.a / 500.0);
+        let l_ = (self.l + 16.0) / 116.0;
+        let x = D65_XN * finv(l_ + self.a / 500.0);
         let y = D65_YN * finv(l_);
-        let z = D65_ZN * finv(l_ - color.b / 200.0);
+        let z = D65_ZN * finv(l_ - self.b / 200.0);
 
-        Self::from(&XYZ {
+        XYZ {
             x,
             y,
             z,
-            alpha: color.alpha,
-        })
+            alpha: self.alpha,
+        }
+    }
+}
+
+impl From<&Lab> for Color {
+    fn from(color: &Lab) -> Self {
+        Self::from(&color.to_xyz())
     }
 }
 
@@ -1044,6 +1093,14 @@ pub struct RGBA<T> {
     pub g: T,
     pub b: T,
     pub alpha: Scalar,
+}
+
+impl RGBA<f64> {
+    fn is_in_srgb_gamut(&self) -> bool {
+        [self.r, self.g, self.b]
+            .into_iter()
+            .all(|channel| (0.0..=1.0).contains(&channel))
+    }
 }
 
 impl ColorSpace for RGBA<f64> {
@@ -1872,6 +1929,27 @@ mod tests {
         for hue in 0..360 {
             roundtrip(Scalar::from(hue), 0.2, 0.8);
         }
+    }
+
+    #[test]
+    fn lab_lightness_reduces_chroma_at_the_same_hue() {
+        let color = Color::from_rgba(255, 165, 0, 0.4);
+        let original = color.to_lch();
+        let adjusted = color.with_lab_lightness(85.0).to_lch();
+
+        assert_relative_eq!(adjusted.l, 85.0, epsilon = 0.2);
+        assert_relative_eq!(adjusted.h, original.h, epsilon = 1.0);
+        assert!(adjusted.c < original.c);
+        assert_eq!(adjusted.alpha, original.alpha);
+    }
+
+    #[test]
+    fn lab_lightness_keeps_chroma_in_gamut() {
+        let color = Color::from_rgba(117, 101, 138, 0.4);
+        let lab = color.to_lab();
+        let adjusted = color.with_lab_lightness(60.0);
+
+        assert_eq!(adjusted, Color::from_lab(60.0, lab.a, lab.b, lab.alpha));
     }
 
     #[test]
