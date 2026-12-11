@@ -16,6 +16,7 @@ use config::Config;
 use error::{PastelError, Result};
 
 use pastel::ansi::{self, Brush, Mode};
+use pastel::named::ColorNameList;
 use pastel::Color;
 
 type ExitCode = i32;
@@ -106,6 +107,15 @@ fn run() -> Result<ExitCode> {
         colorpicker: global_matches
             .get_one::<String>("color-picker")
             .map(|s| s.as_str()),
+        color_name_lists: global_matches
+            .get_many::<String>("color-names")
+            .expect("required argument")
+            .map(|s| match s.as_str() {
+                "css" => ColorNameList::Css,
+                "x11" => ColorNameList::X11,
+                _ => unreachable!("Unknown --color-names argument"),
+            })
+            .collect(),
     };
 
     if let Some((subcommand, matches)) = global_matches.subcommand() {

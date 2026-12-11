@@ -8,7 +8,7 @@ use nom::Err;
 use nom::IResult;
 
 use crate::ansi::AnsiColor;
-use crate::named::NAMED_COLORS;
+use crate::named::{ColorNameList, DEFAULT_COLOR_NAME_LISTS};
 use crate::Color;
 
 fn hex_to_u8_unsafe(num: &str) -> u8 {
@@ -300,22 +300,38 @@ fn parse_ansi_8bit(input: &str) -> IResult<&str, Color> {
     Ok((input, Color::from_ansi_8bit(code as u8)))
 }
 
-fn parse_named(input: &str) -> IResult<&str, Color> {
-    let (input, color) = all_consuming(alpha1)(input)?;
-    let nc = NAMED_COLORS
-        .iter()
-        .find(|nc| color.to_lowercase() == nc.name);
-
-    match nc {
-        None => Err(Err::Error(nom::error::Error::new(
-            "Couldn't find matching named color",
-            ErrorKind::Alpha,
-        ))),
-        Some(nc) => Ok((input, nc.color.clone())),
+fn parse_named(input: &str, lists: &[ColorNameList]) -> Option<Color> {
+    // Color names are matched case-insensitively and ignoring spaces, so
+    // "indian red", "IndianRed" and "indianred" all refer to the same
+    // color. Names may contain digits, e.g. the X11 name "red3".
+    let name: String = input
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
     }
+    // The first list containing the name wins, which resolves the few
+    // clashes between the CSS and X11 lists (gray/grey, green, maroon
+    // and purple have different values in the two lists).
+    for list in lists {
+        if let Some(nc) = list.colors().iter().find(|nc| nc.name == name) {
+            return Some(nc.color.clone());
+        }
+    }
+    None
 }
 
 pub fn parse_color(input: &str) -> Option<Color> {
+    parse_color_with_color_names(input, DEFAULT_COLOR_NAME_LISTS)
+}
+
+/// Like [`parse_color`], but named colors are only looked up in the given
+/// lists, in order: if a name exists in more than one list, the first
+/// list containing it determines the color.
+pub fn parse_color_with_color_names(input: &str, lists: &[ColorNameList]) -> Option<Color> {
+    let input = input.trim();
     alt((
         alt((
             all_consuming(parse_hex),
@@ -331,11 +347,11 @@ pub fn parse_color(input: &str) -> Option<Color> {
             all_consuming(parse_lch),
             all_consuming(parse_oklch),
             all_consuming(parse_ansi_8bit),
-            all_consuming(parse_named),
         )),
-    ))(input.trim())
+    ))(input)
     .ok()
     .map(|(_, c)| c)
+    .or_else(|| parse_named(input, lists))
 }
 
 #[test]
@@ -780,6 +796,50 @@ fn parse_named_syntax() {
     assert_eq!(Some(rgb(255, 20, 147)), parse_color("deeppink"));
     assert_eq!(None, parse_color("whatever"));
     assert_eq!(None, parse_color("red blue"));
+
+    // X11 names from rgb.txt, including names with digits and spaces
+    assert_eq!(Some(rgb(205, 0, 0)), parse_color("red3"));
+    assert_eq!(Some(rgb(205, 92, 92)), parse_color("indian red"));
+    assert_eq!(Some(rgb(248, 248, 255)), parse_color("GhostWhite"));
+
+    // By default, CSS names take precedence over X11 names
+    assert_eq!(Some(rgb(0, 128, 0)), parse_color("green"));
+    assert_eq!(Some(rgb(128, 128, 128)), parse_color("gray"));
+    assert_eq!(Some(rgb(128, 0, 0)), parse_color("maroon"));
+    assert_eq!(Some(rgb(128, 0, 128)), parse_color("purple"));
+
+    // With X11 first, the X11 values win for the clashing names
+    let x11_first = [ColorNameList::X11, ColorNameList::Css];
+    assert_eq!(
+        Some(rgb(0, 255, 0)),
+        parse_color_with_color_names("green", &x11_first)
+    );
+    assert_eq!(
+        Some(rgb(190, 190, 190)),
+        parse_color_with_color_names("gray", &x11_first)
+    );
+    assert_eq!(
+        Some(rgb(176, 48, 96)),
+        parse_color_with_color_names("maroon", &x11_first)
+    );
+    assert_eq!(
+        Some(rgb(160, 32, 240)),
+        parse_color_with_color_names("purple", &x11_first)
+    );
+
+    // Restricting to a single list
+    assert_eq!(
+        None,
+        parse_color_with_color_names("red3", &[ColorNameList::Css])
+    );
+    assert_eq!(
+        Some(rgb(205, 0, 0)),
+        parse_color_with_color_names("red3", &[ColorNameList::X11])
+    );
+    assert_eq!(
+        Some(rgb(0, 128, 0)),
+        parse_color_with_color_names("green", &[ColorNameList::Css])
+    );
 }
 
 #[test]

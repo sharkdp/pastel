@@ -514,6 +514,22 @@ pub fn build_cli() -> Command {
                 .help("Alias for --mode=24bit")
         )
         .arg(
+            Arg::new("color-names")
+                .long("color-names")
+                .value_name("lists")
+                .help(
+                    "Comma-separated list of color name lists to use for parsing \
+                     and listing named colors, in order of precedence: css, x11. \
+                     The first list containing a name determines its color, which \
+                     resolves the few clashes between the CSS and X11 lists \
+                     (gray/grey, green, maroon, purple).",
+                )
+                .value_parser(["css", "x11"])
+                .value_delimiter(',')
+                .action(ArgAction::Append)
+                .default_values(["css", "x11"]),
+        )
+        .arg(
             Arg::new("color-picker")
                 .long("color-picker")
                 .action(ArgAction::Set)

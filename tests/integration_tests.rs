@@ -123,3 +123,33 @@ fn set_basic() {
         .success()
         .stdout("hsl(0,0.0%,50.0%)\n");
 }
+
+#[test]
+fn x11_color_names() {
+    // X11 names are available by default
+    pastel()
+        .args(["color", "red3"])
+        .assert()
+        .success()
+        .stdout("hsl(0,100.0%,40.2%)\n");
+
+    // CSS values win for clashing names by default
+    pastel()
+        .args(["color", "green"])
+        .assert()
+        .success()
+        .stdout("hsl(120,100.0%,25.1%)\n");
+
+    // With X11 first, the X11 value wins
+    pastel()
+        .args(["--color-names=x11,css", "color", "green"])
+        .assert()
+        .success()
+        .stdout("hsl(120,100.0%,50.0%)\n");
+
+    // Restricting to CSS names makes X11-only names unavailable
+    pastel()
+        .args(["--color-names=css", "color", "red3"])
+        .assert()
+        .failure();
+}
