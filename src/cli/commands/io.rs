@@ -7,7 +7,7 @@ use crate::colorpicker::{print_colorspectrum, run_external_colorpicker};
 use crate::config::Config;
 use crate::{PastelError, Result};
 
-use pastel::parser::parse_color;
+use pastel::parser::parse_color_with_color_names;
 use pastel::Color;
 
 pub fn number_arg(matches: &ArgMatches, name: &str) -> Result<f64> {
@@ -25,7 +25,7 @@ pub enum PrintSpectrum {
 
 pub enum ColorArgIterator<'a> {
     FromPositionalArguments(&'a Config<'a>, ValuesRef<'a, String>, PrintSpectrum),
-    FromStdin,
+    FromStdin(&'a Config<'a>),
 }
 
 impl<'a> ColorArgIterator<'a> {
@@ -40,12 +40,12 @@ impl<'a> ColorArgIterator<'a> {
                 if io::stdin().is_terminal() {
                     return Err(PastelError::ColorArgRequired);
                 }
-                Ok(ColorArgIterator::FromStdin)
+                Ok(ColorArgIterator::FromStdin(config))
             }
         }
     }
 
-    pub fn color_from_stdin() -> Result<Color> {
+    pub fn color_from_stdin(config: &Config) -> Result<Color> {
         let stdin = io::stdin();
         let mut lock = stdin.lock();
 
@@ -60,7 +60,8 @@ impl<'a> ColorArgIterator<'a> {
 
         let line = line.trim();
 
-        parse_color(line).ok_or_else(|| PastelError::ColorParseError(line.to_string()))
+        parse_color_with_color_names(line, &config.color_name_lists)
+            .ok_or_else(|| PastelError::ColorParseError(line.to_string()))
     }
 
     pub fn from_color_arg(
@@ -69,7 +70,7 @@ impl<'a> ColorArgIterator<'a> {
         print_spectrum: &mut PrintSpectrum,
     ) -> Result<Color> {
         match arg {
-            "-" => Self::color_from_stdin(),
+            "-" => Self::color_from_stdin(config),
             "pick" => {
                 if *print_spectrum == PrintSpectrum::Yes {
                     print_colorspectrum(config)?;
@@ -78,9 +79,8 @@ impl<'a> ColorArgIterator<'a> {
                 let color_str = run_external_colorpicker(config.colorpicker)?;
                 ColorArgIterator::from_color_arg(config, &color_str, print_spectrum)
             }
-            color_str => {
-                parse_color(color_str).ok_or_else(|| PastelError::ColorParseError(color_str.into()))
-            }
+            color_str => parse_color_with_color_names(color_str, &config.color_name_lists)
+                .ok_or_else(|| PastelError::ColorParseError(color_str.into())),
         }
     }
 }
@@ -98,7 +98,7 @@ impl Iterator for ColorArgIterator<'_> {
                 .next()
                 .map(|color_arg| Self::from_color_arg(config, color_arg, print_spectrum)),
 
-            ColorArgIterator::FromStdin => match Self::color_from_stdin() {
+            ColorArgIterator::FromStdin(config) => match Self::color_from_stdin(config) {
                 Ok(color) => Some(Ok(color)),
                 Err(PastelError::CouldNotReadFromStdin) => None,
                 err @ Err(_) => Some(err),

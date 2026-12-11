@@ -1,3 +1,9 @@
+# Unreleased
+
+## Features
+
+- Added support for the full set of X11 color names from `rgb.txt` (e.g. `red3`), see #138. Named colors can now be selected with the new `--color-names` option (comma-separated, in order of precedence, default: `css,x11`).
+
 # v0.12.0
 
 ## Features

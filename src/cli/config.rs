@@ -1,4 +1,5 @@
 use pastel::ansi::Brush;
+use pastel::named::ColorNameList;
 
 #[derive(Debug, Clone)]
 pub struct Config<'p> {
@@ -8,4 +9,5 @@ pub struct Config<'p> {
     pub colorpicker: Option<&'p str>,
     pub interactive_mode: bool,
     pub brush: Brush,
+    pub color_name_lists: Vec<ColorNameList>,
 }
