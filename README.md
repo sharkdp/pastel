@@ -42,6 +42,19 @@ lightslategray
 'hsl(210, 14.3%, 53.3%)'
 ```
 
+Numeric RGB channels are on a 0–255 scale, even when written with decimal
+points. If another tool gives you sRGB channels in the 0–1 range, multiply
+each channel by 100 and use percentages instead. For example, for the sRGB
+triplet `(0.675, 0.122, 0.114)`:
+
+```bash
+pastel format hex 'rgb(67.5%, 12.2%, 11.4%)'
+# #ac1f1d
+```
+
+Select sRGB in the source tool first if it offers a choice of color spaces.
+`pastel format rgb-float` is an output format, not an input mode.
+
 Colors can be passed as positional arguments, for example:
 ```
 pastel lighten 0.2 orchid orange lawngreen
