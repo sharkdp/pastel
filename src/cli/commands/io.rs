@@ -79,10 +79,8 @@ impl<'a> ColorArgIterator<'a> {
                 let color_str = run_external_colorpicker(config.colorpicker)?;
                 ColorArgIterator::from_color_arg(config, &color_str, print_spectrum)
             }
-            color_str => {
-                parse_color_with_color_names(color_str, &config.color_name_lists)
-                    .ok_or_else(|| PastelError::ColorParseError(color_str.into()))
-            }
+            color_str => parse_color_with_color_names(color_str, &config.color_name_lists)
+                .ok_or_else(|| PastelError::ColorParseError(color_str.into())),
         }
     }
 }
