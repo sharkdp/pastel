@@ -7,6 +7,13 @@ fn pastel() -> Command {
 }
 
 #[test]
+fn pick_help_shows_how_to_choose_a_picker() {
+    let output = pastel().args(["pick", "--help"]).assert().success();
+    let help = std::str::from_utf8(&output.get_output().stdout).unwrap();
+    assert!(help.contains("pastel --color-picker zenity pick"));
+}
+
+#[test]
 fn color_reads_colors_from_args() {
     pastel()
         .arg("color")
