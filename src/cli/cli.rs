@@ -186,6 +186,9 @@ pub fn build_cli() -> Command {
                 .long_about("Print a spectrum of colors to choose from. This command requires an \
                 external color picker tool to be installed.\n\
                 \n\
+                To choose a specific tool, pass --color-picker before pick:\n  \
+                  pastel --color-picker zenity pick\n\
+                \n\
                 Supported tools:\n  \
                   - gpick (https://github.com/thezbyg/gpick)\n  \
                   - xcolor (https://github.com/Soft/xcolor)\n  \
