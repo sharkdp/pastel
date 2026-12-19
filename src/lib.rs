@@ -612,6 +612,21 @@ impl Color {
         self.lighten(-f)
     }
 
+    /// Set CIELAB lightness, clamping the value to the range from 0 to 100.
+    /// Reduce chroma at the same hue as needed to fit the sRGB gamut.
+    pub fn with_lab_lightness(&self, lightness: Scalar) -> Color {
+        let lightness = clamp(0.0, 100.0, lightness);
+        if lightness == 0.0 || lightness == 100.0 {
+            return Self::from_hsla(0.0, 0.0, lightness / 100.0, self.alpha);
+        }
+
+        let lab = Lab {
+            l: lightness,
+            ..self.to_lab()
+        };
+        Self::from(&lab.fit_to_srgb())
+    }
+
     /// Increase the saturation of a color by adding a certain amount (number between -1.0 and 1.0)
     /// to the saturation channel. If the number is negative, the color is desaturated.
     pub fn saturate(&self, f: Scalar) -> Color {
@@ -902,6 +917,20 @@ impl From<&RGBA<f64>> for Color {
     }
 }
 
+impl XYZ {
+    fn linear_rgb(&self) -> [Scalar; 3] {
+        Self::xyz_to_linear_rgb(self.x, self.y, self.z)
+    }
+
+    fn xyz_to_linear_rgb(x: Scalar, y: Scalar, z: Scalar) -> [Scalar; 3] {
+        [
+            3.2406 * x - 1.5372 * y - 0.4986 * z,
+            -0.9689 * x + 1.8758 * y + 0.0415 * z,
+            0.0557 * x - 0.2040 * y + 1.0570 * z,
+        ]
+    }
+}
+
 impl From<&XYZ> for Color {
     fn from(color: &XYZ) -> Self {
         #![allow(clippy::many_single_char_names)]
@@ -913,11 +942,9 @@ impl From<&XYZ> for Color {
             }
         };
 
-        let r = f(3.2406 * color.x - 1.5372 * color.y - 0.4986 * color.z);
-        let g = f(-0.9689 * color.x + 1.8758 * color.y + 0.0415 * color.z);
-        let b = f(0.0557 * color.x - 0.2040 * color.y + 1.0570 * color.z);
+        let [r, g, b] = color.linear_rgb().map(f);
 
-        Self::from(&RGBA::<f64> {
+        Self::from(&RGBA {
             r,
             g,
             b,
@@ -941,30 +968,127 @@ impl From<&LMS> for Color {
     }
 }
 
-impl From<&Lab> for Color {
-    fn from(color: &Lab) -> Self {
+impl Lab {
+    const DELTA: Scalar = 6.0 / 29.0;
+
+    fn chroma_breakpoints(&self) -> Vec<Scalar> {
+        // A ray can leave and re-enter the gamut (e.g. yellow). Split where
+        // X or Z changes between linear and cubic, and where a channel turns.
+        let fy = (self.l + 16.0) / 116.0;
+        let dx = self.a / 500.0;
+        let dz = -self.b / 200.0;
+        let mut cuts = Vec::with_capacity(13); // Up to three pieces, each with three turns.
+        cuts.extend([0.0, 1.0]);
+        for t in [(Self::DELTA - fy) / dx, (Self::DELTA - fy) / dz] {
+            if t > 0.0 && t < 1.0 {
+                cuts.push(t);
+            }
+        }
+        cuts.sort_unstable_by(Scalar::total_cmp);
+
+        // The derivative of the inverse Lab function is 3 * max(t, DELTA)^2.
+        // At fixed Y each channel's derivative is a sum of two signed squares.
+        // Adding their signed square roots preserves its sign and gives
+        // a linear function on each piece, so we can locate its zeros.
+        let signed_sqrt = |v: Scalar| v.abs().sqrt().copysign(v);
+        let x = XYZ::xyz_to_linear_rgb(D65_XN * dx, 0.0, 0.0).map(signed_sqrt);
+        let z = XYZ::xyz_to_linear_rgb(0.0, 0.0, D65_ZN * dz).map(signed_sqrt);
+        for i in 1..cuts.len() {
+            let (lo, hi) = (cuts[i - 1], cuts[i]);
+            for c in 0..3 {
+                let slope = |t: Scalar| {
+                    x[c] * (fy + dx * t).max(Self::DELTA) + z[c] * (fy + dz * t).max(Self::DELTA)
+                };
+                let (a, b) = (slope(lo), slope(hi));
+                if a * b < 0.0 {
+                    cuts.push(lo + (hi - lo) * a / (a - b));
+                }
+            }
+        }
+        cuts.sort_unstable_by(Scalar::total_cmp);
+        cuts
+    }
+
+    fn fit_to_srgb(&self) -> XYZ {
+        // On the linear RGB cube the rounded RGB/XYZ matrix product adds
+        // between -0.00001 and +0.00007 per channel on a round trip.
+        const MIN: Scalar = -0.00001;
+        const MAX: Scalar = 1.00007;
+        let in_gamut = |rgb: [Scalar; 3]| rgb.iter().all(|c| (MIN..=MAX).contains(c));
+        let at = |fraction| {
+            Lab {
+                a: self.a * fraction,
+                b: self.b * fraction,
+                ..*self
+            }
+            .to_xyz()
+        };
+
+        let full = at(1.0);
+        if in_gamut(full.linear_rgb()) {
+            return full;
+        }
+
+        // Search from high chroma down. On each monotone piece, bisect
+        // until all channels violating a limit at the top meet that limit.
+        for pair in self.chroma_breakpoints().windows(2).rev() {
+            let (mut lo, mut hi) = (pair[0], pair[1]);
+            let top = at(hi).linear_rgb();
+            if in_gamut(top) {
+                return at(hi);
+            }
+            let fits = |t| {
+                top.iter()
+                    .zip(at(t).linear_rgb())
+                    .all(|(&c, v)| (c >= MIN || v >= MIN) && (c <= MAX || v <= MAX))
+            };
+            if !fits(lo) {
+                continue;
+            }
+            for _ in 0..48 {
+                let mid = (lo + hi) / 2.0;
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let result = at(lo);
+            if in_gamut(result.linear_rgb()) {
+                return result;
+            }
+        }
+        at(0.0)
+    }
+
+    fn to_xyz(&self) -> XYZ {
         #![allow(clippy::many_single_char_names)]
-        const DELTA: Scalar = 6.0 / 29.0;
 
         let finv = |t| {
-            if t > DELTA {
+            if t > Self::DELTA {
                 Scalar::powf(t, 3.0)
             } else {
-                3.0 * DELTA * DELTA * (t - 4.0 / 29.0)
+                3.0 * Self::DELTA * Self::DELTA * (t - 4.0 / 29.0)
             }
         };
 
-        let l_ = (color.l + 16.0) / 116.0;
-        let x = D65_XN * finv(l_ + color.a / 500.0);
+        let l_ = (self.l + 16.0) / 116.0;
+        let x = D65_XN * finv(l_ + self.a / 500.0);
         let y = D65_YN * finv(l_);
-        let z = D65_ZN * finv(l_ - color.b / 200.0);
+        let z = D65_ZN * finv(l_ - self.b / 200.0);
 
-        Self::from(&XYZ {
+        XYZ {
             x,
             y,
             z,
-            alpha: color.alpha,
-        })
+            alpha: self.alpha,
+        }
+    }
+}
+
+impl From<&Lab> for Color {
+    fn from(color: &Lab) -> Self {
+        Self::from(&color.to_xyz())
     }
 }
 
@@ -1872,6 +1996,44 @@ mod tests {
         for hue in 0..360 {
             roundtrip(Scalar::from(hue), 0.2, 0.8);
         }
+    }
+
+    #[test]
+    fn lab_lightness_reduces_chroma_at_the_same_hue() {
+        let color = Color::from_rgba(255, 165, 0, 0.4);
+        let original = color.to_lch();
+        let adjusted = color.with_lab_lightness(85.0).to_lch();
+
+        assert_relative_eq!(adjusted.l, 85.0, epsilon = 0.2);
+        assert_relative_eq!(adjusted.h, original.h, epsilon = 1.0);
+        assert!(adjusted.c < original.c);
+        assert_eq!(adjusted.alpha, original.alpha);
+    }
+
+    #[test]
+    fn lab_lightness_keeps_chroma_in_gamut() {
+        let color = Color::from_rgba(117, 101, 138, 0.4);
+        let lab = color.to_lab();
+        let adjusted = color.with_lab_lightness(60.0);
+
+        assert_eq!(adjusted, Color::from_lab(60.0, lab.a, lab.b, lab.alpha));
+    }
+
+    #[test]
+    fn lab_lightness_keeps_the_outer_in_gamut_interval() {
+        let yellow = Color::from_rgb(255, 255, 0);
+        // Half the original chroma is out of gamut, but over 99% can fit.
+        for lightness in [97.0, 97.1395] {
+            let adjusted = yellow.with_lab_lightness(lightness).to_lch();
+            assert!(adjusted.c > 0.99 * yellow.to_lch().c);
+            assert_relative_eq!(adjusted.l, lightness, epsilon = 0.2);
+        }
+    }
+
+    #[test]
+    fn lab_lightness_roundtrips_boundary_colors() {
+        let yellow = Color::from_rgb(255, 255, 0);
+        assert_eq!(yellow.with_lab_lightness(yellow.to_lab().l), yellow);
     }
 
     #[test]

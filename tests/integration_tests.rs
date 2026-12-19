@@ -123,3 +123,25 @@ fn set_basic() {
         .success()
         .stdout("hsl(0,0.0%,50.0%)\n");
 }
+
+#[test]
+fn set_lightness_reaches_black_and_white() {
+    for (lightness, expected) in [
+        ("100", "#ffffff66\n"),
+        ("0", "#00000066\n"),
+        ("149", "#ffffff66\n"),
+        ("-1", "#00000066\n"),
+    ] {
+        let result = pastel()
+            .args(["set", "--", "lightness", lightness, "#ffa50066"])
+            .assert()
+            .success();
+
+        pastel()
+            .args(["format", "hex"])
+            .write_stdin(result.get_output().stdout.clone())
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}

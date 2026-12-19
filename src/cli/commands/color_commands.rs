@@ -162,12 +162,10 @@ color_command!(SetCommand, config, matches, color, {
             }
             Color::from_oklab(oklab.l, oklab.a, oklab.b, oklab.alpha)
         }
-        "lightness" | "lab-a" | "lab-b" => {
+        "lightness" => color.with_lab_lightness(value),
+        "lab-a" | "lab-b" => {
             let mut lab = color.to_lab();
             match property {
-                "lightness" => {
-                    lab.l = value;
-                }
                 "lab-a" => {
                     lab.a = value;
                 }
