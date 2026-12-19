@@ -63,6 +63,22 @@ fn format_basic() {
 }
 
 #[test]
+fn format_ansi_escape_codes() {
+    for (format, expected) in [
+        ("ansi-8bit-escapecode", "\x1b[38;5;196m"),
+        ("ansi-24bit-escapecode", "\x1b[38;2;255;0;0m"),
+        ("ansi-8bit-bg-escapecode", "\x1b[48;5;196m"),
+        ("ansi-24bit-bg-escapecode", "\x1b[48;2;255;0;0m"),
+    ] {
+        pastel()
+            .args(["format", format, "red"])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
 fn pipe_into_format_command() {
     let first = pastel()
         .arg("color")
