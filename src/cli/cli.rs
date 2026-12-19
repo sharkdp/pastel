@@ -213,8 +213,8 @@ pub fn build_cli() -> Command {
                 .arg(
                     Arg::new("type")
                         .help("Output format type. Note that the 'ansi-*-escapecode' formats print \
-                               ansi escape sequences to the terminal that will not be visible \
-                               unless something else is printed in addition.")
+                               raw ANSI foreground escape sequences without a newline. Use the \
+                               'ansi-*-bg-escapecode' formats for background sequences instead.")
                         .value_parser(["rgb", "rgb-float", "rgb-r", "rgb-g", "rgb-b", "hex",
                                            "hsl", "hsl-hue", "hsl-saturation", "hsl-lightness",
                                            "hsv", "hsv-hue", "hsv-saturation", "hsv-value",
@@ -226,6 +226,7 @@ pub fn build_cli() -> Command {
                                            "ansi-8bit", "ansi-24bit",
                                            "ansi-8bit-value",
                                            "ansi-8bit-escapecode", "ansi-24bit-escapecode",
+                                           "ansi-8bit-bg-escapecode", "ansi-24bit-bg-escapecode",
                                            "cmyk", "name"])
                         .ignore_case(true)
                         .default_value("hex")
