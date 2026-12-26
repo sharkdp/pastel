@@ -123,3 +123,24 @@ fn set_basic() {
         .success()
         .stdout("hsl(0,0.0%,50.0%)\n");
 }
+
+#[test]
+fn set_hsv() {
+    pastel()
+        .args(["set", "hsv-hue", "120", "red"])
+        .assert()
+        .success()
+        .stdout("hsl(120,100.0%,50.0%)\n");
+
+    pastel()
+        .args(["set", "hsv-saturation", "0.5", "red"])
+        .assert()
+        .success()
+        .stdout("hsl(0,100.0%,75.0%)\n");
+
+    pastel()
+        .args(["set", "hsv-value", "0.5", "hsva(30,50%,80%,0.4)"])
+        .assert()
+        .success()
+        .stdout("hsla(30,33.3%,37.5%,0.4)\n");
+}
