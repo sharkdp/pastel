@@ -146,6 +146,16 @@ color_command!(SetCommand, config, matches, color, {
             }
             Color::from_hsla(hsla.h, hsla.s, hsla.l, hsla.alpha)
         }
+        "hsv-hue" | "hsv-saturation" | "hsv-value" => {
+            let mut hsva = color.to_hsva();
+            match property {
+                "hsv-hue" => hsva.h = value,
+                "hsv-saturation" => hsva.s = clamp(0.0, 1.0, value),
+                "hsv-value" => hsva.v = clamp(0.0, 1.0, value),
+                _ => unreachable!(),
+            }
+            Color::from_hsva(hsva.h, hsva.s, hsva.v, hsva.alpha)
+        }
         "oklab-l" | "oklab-a" | "oklab-b" => {
             let mut oklab = color.to_oklab();
             match property {

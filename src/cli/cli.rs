@@ -370,6 +370,7 @@ pub fn build_cli() -> Command {
                                            "oklab-l", "oklab-a", "oklab-b",
                                            "red", "green", "blue",
                                            "hsl-hue", "hsl-saturation", "hsl-lightness",
+                                           "hsv-hue", "hsv-saturation", "hsv-value",
                                            "alpha"])
                         .ignore_case(true)
                         .required(true),
