@@ -289,10 +289,9 @@ fn parse_ansi_8bit(input: &str) -> IResult<&str, Color> {
     let (input, _) = space0(input)?;
     let (input, _) = char(')')(input)?;
 
-    let code = code as i64;
-    if !(0..=255).contains(&code) {
+    if !code.is_finite() || code.fract() != 0.0 || !(0.0..=255.0).contains(&code) {
         return Err(Err::Error(nom::error::Error::new(
-            "ANSI 8-bit code must be between 0 and 255",
+            "ANSI 8-bit code must be an integer between 0 and 255",
             ErrorKind::Verify,
         )));
     }
@@ -765,6 +764,13 @@ fn parse_ansi_8bit_syntax() {
     // out of range
     assert_eq!(None, parse_color("ansi_8bit(256)"));
     assert_eq!(None, parse_color("ansi_8bit(-1)"));
+
+    // non-integer and non-finite values must not be truncated into a valid code
+    assert_eq!(None, parse_color("ansi_8bit(16.5)"));
+    assert_eq!(None, parse_color("ansi_8bit(255.9)"));
+    assert_eq!(None, parse_color("ansi_8bit(-0.5)"));
+    assert_eq!(None, parse_color("ansi_8bit(NaN)"));
+    assert_eq!(None, parse_color("ansi_8bit(inf)"));
 
     // invalid syntax
     assert_eq!(None, parse_color("ansi_8bit()"));
