@@ -662,7 +662,7 @@ impl Color {
         let c = self.to_lch();
 
         // the desaturation step is only needed to correct minor rounding errors.
-        let mut gray = Color::from_lch(c.l, 0.0, 0.0, 1.0).desaturate(1.0);
+        let mut gray = Color::from_lch(c.l, 0.0, 0.0, self.alpha).desaturate(1.0);
 
         // Restore the hue value (does not alter the color, but makes it able to add saturation
         // again)
@@ -1966,6 +1966,18 @@ mod tests {
         );
 
         assert_eq!(Color::graytone(0.3), Color::graytone(0.3).to_gray());
+    }
+
+    #[test]
+    fn to_gray_preserves_alpha() {
+        let translucent = Color::from_rgba(250, 128, 114, 0.5);
+        assert_relative_eq!(
+            translucent.to_gray().to_rgba_float().alpha,
+            translucent.to_rgba_float().alpha
+        );
+
+        let transparent = Color::from_rgba(250, 128, 114, 0.0);
+        assert_eq!(0.0, transparent.to_gray().to_rgba_float().alpha);
     }
 
     #[test]
