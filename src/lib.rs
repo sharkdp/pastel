@@ -355,7 +355,7 @@ impl Color {
         let g = (n >> 8) & 0xff;
         let b = n & 0xff;
 
-        Color::from_rgba(r as u8, g as u8, b as u8, a as f64)
+        Color::from_rgba(r as u8, g as u8, b as u8, f64::from(a) / 255.0)
     }
 
     /// Get XYZ coordinates according to the CIE 1931 color space.
@@ -2240,5 +2240,20 @@ mod tests {
             let parsed_from_rgba = rgba_string.parse::<Color>().unwrap();
             assert_eq!(hex_string, parsed_from_rgba.to_rgb_hex_string(true));
         }
+    }
+
+    #[test]
+    fn from_u32_normalizes_alpha() {
+        let translucent = Color::from_u32(0x80_ff_00_00);
+        assert_eq!(translucent.to_rgb_hex_string(true), "#ff000080");
+        assert!((translucent.alpha - (128.0 / 255.0)).abs() < 1e-12);
+
+        let opaque = Color::from_u32(0xff_11_22_33);
+        assert_eq!(opaque.to_rgb_hex_string(true), "#112233");
+        assert_eq!(opaque.alpha, 1.0);
+
+        let transparent = Color::from_u32(0x00_11_22_33);
+        assert_eq!(transparent.to_rgb_hex_string(true), "#11223300");
+        assert_eq!(transparent.alpha, 0.0);
     }
 }
