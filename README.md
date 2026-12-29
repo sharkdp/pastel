@@ -69,7 +69,13 @@ pastel format hsl ff8000
 pastel color "rgb(255,50,127)"
 
 pastel color 556270 4ecdc4 c7f484 ff6b6b c44d58
+
+# Compare a palette without scrolling through detailed color reports
+pastel color --compact 556270 4ecdc4 c7f484 ff6b6b c44d58
 ```
+
+The compact view shows one hex value per line on its color background when
+terminal colors are enabled, or just the hex values otherwise.
 
 #### Pick a color from somewhere on the screen
 

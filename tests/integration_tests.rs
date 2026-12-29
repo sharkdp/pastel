@@ -123,3 +123,49 @@ fn set_basic() {
         .success()
         .stdout("hsl(0,0.0%,50.0%)\n");
 }
+
+#[test]
+fn color_compact_reads_args_and_stdin_without_color() {
+    pastel()
+        .args([
+            "--color-mode",
+            "off",
+            "color",
+            "--compact",
+            "red",
+            "#12345680",
+        ])
+        .assert()
+        .success()
+        .stdout("#ff0000\n#12345680\n");
+
+    pastel()
+        .args(["color", "--compact"])
+        .write_stdin("red\nblue\n")
+        .assert()
+        .success()
+        .stdout("#ff0000\n#0000ff\n");
+}
+
+#[test]
+fn color_compact_respects_the_color_mode() {
+    let output = pastel()
+        .args([
+            "--color-mode",
+            "24bit",
+            "color",
+            "--compact",
+            "black",
+            "white",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let output = String::from_utf8(output).unwrap();
+    assert_eq!(
+        output,
+        "\x1b[38;2;255;255;255;48;2;0;0;0m#000000\x1b[0m\n\x1b[38;2;0;0;0;48;2;255;255;255m#ffffff\x1b[0m\n"
+    );
+}

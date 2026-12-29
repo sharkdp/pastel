@@ -62,6 +62,12 @@ pub fn build_cli() -> Command {
                 .long_about("Show and display some information about the given color(s).\n\n\
                 Example:\n  \
                   pastel color 556270 4ecdc4 c7f484 ff6b6b c44d58")
+                .arg(
+                    Arg::new("compact")
+                        .long("compact")
+                        .action(ArgAction::SetTrue)
+                        .help("Display one color swatch and hex value per line"),
+                )
                 .arg(color_arg.clone()),
         )
         .subcommand(
