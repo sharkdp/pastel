@@ -2,7 +2,7 @@ use crate::commands::prelude::*;
 use crate::commands::sort::key_function;
 
 use pastel::ansi::ToAnsiStyle;
-use pastel::named::{NamedColor, NAMED_COLORS};
+use pastel::named::{named_colors, NamedColor};
 
 pub struct ListCommand;
 
@@ -12,7 +12,7 @@ impl GenericCommand for ListCommand {
             .get_one::<String>("sort-order")
             .expect("required argument");
 
-        let mut colors: Vec<&NamedColor> = NAMED_COLORS.iter().collect();
+        let mut colors: Vec<&NamedColor> = named_colors(&config.color_name_lists);
         colors.sort_by_cached_key(|nc| key_function(sort_order, &nc.color));
         colors.dedup_by(|n1, n2| n1.color == n2.color);
 
